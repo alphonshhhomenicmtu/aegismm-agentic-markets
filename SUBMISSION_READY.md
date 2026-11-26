@@ -6,6 +6,7 @@
 - **Short Tagline:** `ENS-governed autonomous market-making and arbitrage agents settling on Uniswap with Hedera HCS SHA-256 verifiable audit trails.`
 - **GitHub Repository:** `https://github.com/alphonshhhomenicmtu/aegismm-agentic-markets`
 - **Live Demo URL:** `https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/`
+- **Architecture Deck (10-Slide 16:9 PDF):** `https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/aegismm-architecture-deck.pdf`
 - **Demo Video URL (YouTube Public, 2m 15s, 1080p):** `https://www.youtube.com/watch?v=u7LpbzdVYrQ` (`https://youtu.be/u7LpbzdVYrQ`)
 - **Demo Video Mirror (Google Drive Public):** `https://drive.google.com/file/d/1oeEA5V37RzrDAcLSewj4DJclGp8XveF3/view?usp=sharing`
 - **Selected Partner Prizes (Up to 3):**

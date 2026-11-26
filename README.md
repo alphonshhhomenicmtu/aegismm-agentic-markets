@@ -3,6 +3,7 @@
 > **Autonomous DeFi market-making and arbitrage agents identified by ENS, guarded before Uniswap v3/v4 execution, and sealed with SHA-256 attestations on Hedera Consensus Service (HCS).**
 
 - **Live Web Console:** https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/
+- **Architecture Deck (PDF, 10 Slides):** https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/aegismm-architecture-deck.pdf
 - **Demo Video (YouTube, 1080p):** https://www.youtube.com/watch?v=u7LpbzdVYrQ
 - **Demo Video Mirror (Google Drive):** https://drive.google.com/file/d/1oeEA5V37RzrDAcLSewj4DJclGp8XveF3/view?usp=sharing
 - **Submission Packet:** [SUBMISSION_READY.md](./SUBMISSION_READY.md)
