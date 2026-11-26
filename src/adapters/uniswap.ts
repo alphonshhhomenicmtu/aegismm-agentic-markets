@@ -1,3 +1,5 @@
+import { Percent, Token } from "@uniswap/sdk-core";
+import { FeeAmount, Pool } from "@uniswap/v3-sdk";
 import { createPublicClient, http, parseAbi } from "viem";
 import { sepolia } from "viem/chains";
 import type {
@@ -192,6 +194,74 @@ export interface ReadOnlyPoolState {
   tick: number;
   liquidity: bigint;
   fee: number;
+}
+
+export interface UniswapV3PoolModelParams {
+  chainId?: number;
+  token0Address: HexAddress;
+  token0Decimals: number;
+  token0Symbol: string;
+  token1Address: HexAddress;
+  token1Decimals: number;
+  token1Symbol: string;
+  feeTier: 500 | 3000 | 10000;
+  sqrtPriceX96: bigint;
+  liquidity: bigint;
+  tick?: number;
+}
+
+/**
+ * Constructs a canonical @uniswap/v3-sdk Pool instance from on-chain slot0/liquidity state
+ * and returns mid-price quotes alongside the SDK Pool model.
+ */
+export function createUniswapV3PoolModel(params: UniswapV3PoolModelParams): {
+  pool: Pool;
+  token0: Token;
+  token1: Token;
+  token0PriceUsd: string;
+  slippagePercent: (bps: number) => Percent;
+} {
+  const chainId = params.chainId ?? sepolia.id;
+  const token0 = new Token(
+    chainId,
+    params.token0Address,
+    params.token0Decimals,
+    params.token0Symbol
+  );
+  const token1 = new Token(
+    chainId,
+    params.token1Address,
+    params.token1Decimals,
+    params.token1Symbol
+  );
+
+  const feeMap: Record<500 | 3000 | 10000, FeeAmount> = {
+    500: FeeAmount.LOW,
+    3000: FeeAmount.MEDIUM,
+    10000: FeeAmount.HIGH,
+  };
+
+  const sqrtRatioX96Str = params.sqrtPriceX96.toString();
+  const ratio = Number(params.sqrtPriceX96) / 2 ** 96;
+  const tickCurrent =
+    params.tick ?? Math.floor(Math.log(ratio * ratio) / Math.log(1.0001));
+
+  const pool = new Pool(
+    token0,
+    token1,
+    feeMap[params.feeTier],
+    sqrtRatioX96Str,
+    params.liquidity.toString(),
+    tickCurrent
+  );
+
+  return {
+    pool,
+    token0,
+    token1,
+    token0PriceUsd: pool.token0Price.toSignificant(6),
+    slippagePercent: (bps: number) => new Percent(bps, 10_000),
+  };
 }
 
 /**

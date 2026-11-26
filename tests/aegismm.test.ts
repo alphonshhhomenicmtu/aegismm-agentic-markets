@@ -16,6 +16,7 @@ import {
   computePriceImpactBps,
   computeSlippageBps,
   computeTwapDeviationBps,
+  createUniswapV3PoolModel,
   evaluateTradePolicy,
   parseAgentPolicyFromRecords,
   sqrtPriceX96ToPrice,
@@ -224,6 +225,25 @@ describe("Uniswap v3/v4 Math & Circuit Breakers", () => {
     expect(oracleFail.fresh).toBe(false);
     expect(oracleFail.ageSec).toBe(185);
   });
+
+  it("constructs a @uniswap/v3-sdk Pool model and Percent slippage tolerance", () => {
+    const model = createUniswapV3PoolModel({
+      token0Address: "0x2222222222222222222222222222222222222222",
+      token0Decimals: 18,
+      token0Symbol: "WETH",
+      token1Address: "0x3333333333333333333333333333333333333333",
+      token1Decimals: 6,
+      token1Symbol: "USDC",
+      feeTier: 3000,
+      sqrtPriceX96: 3_961_408_125_713_216_879_677_197n,
+      liquidity: 10_000_000_000_000_000_000n,
+    });
+
+    expect(Number(model.token0PriceUsd)).toBeGreaterThan(2490);
+    expect(Number(model.token0PriceUsd)).toBeLessThan(2510);
+    expect(model.slippagePercent(50).toFixed(2)).toBe("0.50");
+    expect(model.pool.fee).toBe(3000);
+  });
 });
 
 describe("4-Scenario Adversarial Stress Lab & Market Engine", () => {
@@ -313,6 +333,20 @@ describe("4-Scenario Adversarial Stress Lab & Market Engine", () => {
     expect(hedera.records[0].event.type).toBe("RISK_VETOED");
   });
 
+  it("Scenario 4b: ENS paused status also halts execution until reactivated", async () => {
+    const ens = new MockEnsAgentRegistry({ "mm-alpha.aegismm.eth": SAMPLE_IDENTITY });
+    ens.setAgentStatus("mm-alpha.aegismm.eth", "paused");
+    const uniswap = new SimulatedUniswapExecutor();
+    const hedera = new SimulatedHederaAuditLog();
+    const engine = new AgentMarketEngine(ens, uniswap, hedera);
+
+    const result = await engine.executeIntent(SAMPLE_INTENT);
+
+    expect(result.status).toBe("vetoed");
+    expect(result.vetoReason).toContain("ENS policy paused");
+    expect(hedera.records[0].event.type).toBe("RISK_VETOED");
+  });
+
   it("vetoes trade when pair is not allowed or trade exceeds maxTradeUsd", async () => {
     const ens = new MockEnsAgentRegistry({ "mm-alpha.aegismm.eth": SAMPLE_IDENTITY });
     const uniswap = new SimulatedUniswapExecutor();
@@ -396,6 +430,27 @@ describe("Hedera HCS Commitment Integrity & Mirror Reader", () => {
 
     const tampered: AuditEvent = { ...event, slippageBps: 99 };
     expect(await verifyDecisionCommitment(tampered, hashA)).toBe(false);
+  });
+
+  it("produces identical SHA-256 commitments regardless of object key insertion order", async () => {
+    const eventA: AuditEvent = {
+      type: "SWAP_EXECUTED",
+      ensName: "agent.aegismm.eth",
+      pair: "WETH/USDC",
+      timestamp: "2026-12-03T12:00:00.000Z",
+      slippageBps: 18,
+    };
+    const eventB: AuditEvent = {
+      slippageBps: 18,
+      timestamp: "2026-12-03T12:00:00.000Z",
+      pair: "WETH/USDC",
+      ensName: "agent.aegismm.eth",
+      type: "SWAP_EXECUTED",
+    };
+
+    expect(await computeDecisionCommitment(eventA)).toBe(
+      await computeDecisionCommitment(eventB)
+    );
   });
 
   it("decodes Hedera Mirror Node REST HCS topic messages", async () => {

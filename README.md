@@ -6,7 +6,8 @@
 - **Architecture Deck (PDF, 10 Slides):** https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/aegismm-architecture-deck.pdf
 - **Demo Video (YouTube, 1080p):** https://www.youtube.com/watch?v=u7LpbzdVYrQ
 - **Demo Video Mirror (Google Drive):** https://drive.google.com/file/d/1oeEA5V37RzrDAcLSewj4DJclGp8XveF3/view?usp=sharing
-- **Submission Packet:** [SUBMISSION_READY.md](./SUBMISSION_READY.md)
+- **Submission Packet & Sponsor Matrix:** [SUBMISSION_READY.md](./SUBMISSION_READY.md)
+- **Uniswap Developer Feedback:** [FEEDBACK.md](./FEEDBACK.md)
 
 ---
 
@@ -63,4 +64,11 @@ npm run build:all
 npm test
 ```
 
-All **25/25 Vitest tests** pass across ENS policy parsing/revocation, Uniswap v3/v4 slippage & TWAP math, the 4-scenario adversarial stress lab, and Hedera HCS SHA-256 commitment verification.
+All **28/28 Vitest tests** pass across ENS policy parsing/revocation, Uniswap v3/v4 SDK & slippage/TWAP math, the 4-scenario adversarial stress lab, and Hedera HCS SHA-256 commitment verification.
+
+### Key Source Pointers
+
+- **ENS Identity & Policy Registry:** [`src/adapters/ens.ts`](./src/adapters/ens.ts) (`ViemEnsAgentRegistry`, `parseAgentPolicyFromRecords`, `FallbackEnsAgentRegistry`)
+- **Uniswap v3/v4 SDK, Math & Circuit Breakers:** [`src/adapters/uniswap.ts`](./src/adapters/uniswap.ts) (`createUniswapV3PoolModel`, `ReadOnlyUniswapPoolReader`, `computeMinAmountOut`, `checkTwapCircuitBreaker`)
+- **Hedera HCS & Mirror Node Audit:** [`src/adapters/hedera.ts`](./src/adapters/hedera.ts) (`HederaHcsAuditLog`) and [`src/adapters/hederaMirror.ts`](./src/adapters/hederaMirror.ts) (`HederaMirrorReader`, `computeDecisionCommitment`, `computeAgentReputation`)
+- **Deterministic Risk Engine:** [`src/engine/marketEngine.ts`](./src/engine/marketEngine.ts) (`evaluateTradePolicy`, `AgentMarketEngine`)
