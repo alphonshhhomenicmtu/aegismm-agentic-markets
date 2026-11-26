@@ -8,3 +8,6 @@ web/dist/
 coverage/
 *.key
 *.pem
+demo-video/*.mp4
+demo-video/*.aiff
+demo-video/*.wav

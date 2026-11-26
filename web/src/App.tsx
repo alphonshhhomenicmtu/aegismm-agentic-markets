@@ -42,6 +42,7 @@ export default function App() {
   const [mirrorNote, setMirrorNote] = useState<string>("");
   const [verifiedHashes, setVerifiedHashes] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<boolean>(false);
+  const [sessionVersion, setSessionVersion] = useState<number>(0);
 
   const engine = useMemo(
     () =>
@@ -50,7 +51,7 @@ export default function App() {
         uniswapRef.current,
         hederaRef.current
       ),
-    []
+    [sessionVersion]
   );
 
   const reputation = useMemo(
@@ -67,6 +68,7 @@ export default function App() {
     ensRegistryRef.current = new MockEnsAgentRegistry(DEFAULT_DEMO_IDENTITIES);
     uniswapRef.current = new SimulatedUniswapExecutor();
     hederaRef.current = new SimulatedHederaAuditLog();
+    setSessionVersion((v) => v + 1);
     setIdentity(DEFAULT_DEMO_IDENTITIES[AGENT_NAME]);
     setAuditRecords([]);
     setSlippageHistory([]);
