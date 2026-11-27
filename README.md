@@ -1,10 +1,10 @@
-# AegisMM — ENS-Governed Agentic Market Maker
+# AegisMM: ENS-Governed Agentic Market Maker
 
 > **Autonomous DeFi market-making and arbitrage agents identified by ENS, guarded before Uniswap v3/v4 execution, and sealed with SHA-256 attestations on Hedera Consensus Service (HCS).**
 
-- **Live Web Console:** https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/
+- **Live Web Console:** https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/ (HTTP 200 on 2026-11-27)
 - **Architecture Deck (PDF, 10 Slides):** https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/aegismm-architecture-deck.pdf
-- **Demo Video (YouTube, 1080p):** https://www.youtube.com/watch?v=u7LpbzdVYrQ
+- **Demo Video (YouTube, 1080p):** https://www.youtube.com/watch?v=u7LpbzdVYrQ (oEmbed HTTP 200 on 2026-11-27)
 - **Demo Video Mirror (Google Drive):** https://drive.google.com/file/d/1oeEA5V37RzrDAcLSewj4DJclGp8XveF3/view?usp=sharing
 - **Submission Packet & Sponsor Matrix:** [SUBMISSION_READY.md](./SUBMISSION_READY.md)
 - **Uniswap Developer Feedback:** [FEEDBACK.md](./FEEDBACK.md)
@@ -64,11 +64,14 @@ npm run build:all
 npm test
 ```
 
-All **28/28 Vitest tests** pass across ENS policy parsing/revocation, Uniswap v3/v4 SDK & slippage/TWAP math, the 4-scenario adversarial stress lab, and Hedera HCS SHA-256 commitment verification.
+`npm test` on 2026-11-27: Vitest 3.2.7, **41 passed / 41**. 28 are in `tests/aegismm.test.ts` (ENS policy parsing and revocation, Uniswap v3/v4 SDK and slippage/TWAP math, the 4-scenario adversarial stress lab, and Hedera HCS SHA-256 commitment checks). 13 are in `tests/liveExecution.test.ts` (dry-run gates, a mocked Sepolia Uniswap V3 quote/swap, and a mocked Hedera HCS submit). The live-module tests use a mocked viem transport and an injected submitter. They do not broadcast a public Sepolia or Hedera transaction. ETHGlobal still asks for a 2 to 4 minute video of a real testnet round trip. This repo's default path is dry-run.
 
 ### Key Source Pointers
 
 - **ENS Identity & Policy Registry:** [`src/adapters/ens.ts`](./src/adapters/ens.ts) (`ViemEnsAgentRegistry`, `parseAgentPolicyFromRecords`, `FallbackEnsAgentRegistry`)
 - **Uniswap v3/v4 SDK, Math & Circuit Breakers:** [`src/adapters/uniswap.ts`](./src/adapters/uniswap.ts) (`createUniswapV3PoolModel`, `ReadOnlyUniswapPoolReader`, `computeMinAmountOut`, `checkTwapCircuitBreaker`)
 - **Hedera HCS & Mirror Node Audit:** [`src/adapters/hedera.ts`](./src/adapters/hedera.ts) (`HederaHcsAuditLog`) and [`src/adapters/hederaMirror.ts`](./src/adapters/hederaMirror.ts) (`HederaMirrorReader`, `computeDecisionCommitment`, `computeAgentReputation`)
+- **Live Sepolia Uniswap V3:** [`src/live/sepoliaLiveExecutor.ts`](./src/live/sepoliaLiveExecutor.ts) (`SepoliaLiveExecutor`). Quotes `quoteExactInputSingle` on QuoterV2 `0xEd1f6473345F45b75F8179591dd5bA1888cf2FB3` and swaps with `exactInputSingle` on SwapRouter02 `0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E` (chain id 11155111). Dry-run is the default. A broadcast needs `DRY_RUN=false`, `RPC_URL`, and `PRIVATE_KEY`.
+- **Live Hedera HCS:** [`src/live/hederaLiveHcs.ts`](./src/live/hederaLiveHcs.ts) (`HederaLiveHcs`). Builds the SHA-256 commitment and, only when `DRY_RUN=false`, submits it with `HEDERA_OPERATOR_ID` and `HEDERA_OPERATOR_KEY`. Otherwise it returns HashScan and Mirror Node URLs without a consensus timestamp.
+- **Offline round-trip runner:** [`src/live/runRealTestnetTx.ts`](./src/live/runRealTestnetTx.ts) and `npm run live:dry-run`. With no RPC and no Hedera topic, the runner stays offline and skips the HCS submit.
 - **Deterministic Risk Engine:** [`src/engine/marketEngine.ts`](./src/engine/marketEngine.ts) (`evaluateTradePolicy`, `AgentMarketEngine`)

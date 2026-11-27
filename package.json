@@ -10,7 +10,8 @@
     "build:all": "npm run build && npm run build:web",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "live:dry-run": "tsc -p tsconfig.json && node --experimental-strip-types scripts/run-real-testnet-tx.ts"
   },
   "dependencies": {
     "@hashgraph/sdk": "^2.81.0",

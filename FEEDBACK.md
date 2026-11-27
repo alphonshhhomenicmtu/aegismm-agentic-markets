@@ -13,7 +13,7 @@ Building **AegisMM** for ETHGlobal Agentic Markets gave us direct hands-on exper
 
 1. **Native Node.js ESM (`"type": "module"`) Extensionless Imports in `@uniswap/sdk-core@7.22.0`**
    - When importing `@uniswap/sdk-core` directly under Node.js 24 native ESM (`"type": "module"` without a bundler), Node throws `ERR_MODULE_NOT_FOUND` because `dist/esm/src/index.js` re-exports `./addresses` without a `.js` extension.
-   - Vite and Vitest resolve this seamlessly via their bundler pipelines, but standalone Node.js agent runtimes using `NodeNext` ESM hit this immediately unless they bundle or use a custom loader. Adding explicit `.js` extensions (or `exports` subpaths) in `dist/esm` would make server-side TypeScript/Node agents work out of the box.
+   - Vite and Vitest resolve the extensionless re-export through their bundler pipelines. Standalone Node.js agent runtimes using `NodeNext` ESM hit `ERR_MODULE_NOT_FOUND` immediately unless they bundle or use a custom loader. Adding explicit `.js` extensions (or `exports` subpaths) in `dist/esm` would make server-side TypeScript/Node agents work out of the box.
 2. **Sepolia v4 `PoolManager` & `Quoter` Address Discovery**
    - Consolidating canonical testnet addresses (`v4PoolManager`, `UniversalRouter`, `v3QuoterV2`) per chain ID inside a single versioned `@uniswap/sdk-core` or `@uniswap/v4-sdk` export would save builders from cross-referencing docs across v3 and v4 deployments.
 3. **Browser-Safe BigInt-Native Math**
