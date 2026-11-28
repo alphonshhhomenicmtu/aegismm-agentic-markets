@@ -2,9 +2,9 @@
 
 > **Autonomous DeFi market-making and arbitrage agents identified by ENS, guarded before Uniswap v3/v4 execution, and sealed with SHA-256 attestations on Hedera Consensus Service (HCS).**
 
-- **Live Web Console:** https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/ (HTTP 200 on 2026-11-27)
+- **Live Web Console:** https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/ (HTTP 200 on 2026-11-28)
 - **Architecture Deck (PDF, 10 Slides):** https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/aegismm-architecture-deck.pdf
-- **Demo Video (YouTube, 1080p):** https://www.youtube.com/watch?v=u7LpbzdVYrQ (oEmbed HTTP 200 on 2026-11-27)
+- **Demo Video (YouTube, 1080p):** https://www.youtube.com/watch?v=u7LpbzdVYrQ (oEmbed HTTP 200 on 2026-11-28)
 - **Demo Video Mirror (Google Drive):** https://drive.google.com/file/d/1oeEA5V37RzrDAcLSewj4DJclGp8XveF3/view?usp=sharing
 - **Submission Packet & Sponsor Matrix:** [SUBMISSION_READY.md](./SUBMISSION_READY.md)
 - **Uniswap Developer Feedback:** [FEEDBACK.md](./FEEDBACK.md)
@@ -55,16 +55,17 @@
 
 ---
 
-## Quickstart & Verification
+## 30-Second Judge Quickstart
 
 ```bash
 npm install
 npm run typecheck
 npm run build:all
 npm test
+npm run live:dry-run
 ```
 
-`npm test` on 2026-11-27: Vitest 3.2.7, **41 passed / 41**. 28 are in `tests/aegismm.test.ts` (ENS policy parsing and revocation, Uniswap v3/v4 SDK and slippage/TWAP math, the 4-scenario adversarial stress lab, and Hedera HCS SHA-256 commitment checks). 13 are in `tests/liveExecution.test.ts` (dry-run gates, a mocked Sepolia Uniswap V3 quote/swap, and a mocked Hedera HCS submit). The live-module tests use a mocked viem transport and an injected submitter. They do not broadcast a public Sepolia or Hedera transaction. ETHGlobal still asks for a 2 to 4 minute video of a real testnet round trip. This repo's default path is dry-run.
+`npm test` on 2026-11-28: Vitest 3.2.7, **41 passed / 41** (28 in `tests/aegismm.test.ts` for ENS policy parsing/revocation, Uniswap v3/v4 SDK slippage/TWAP math, 4-scenario adversarial stress lab, and Hedera HCS SHA-256 commitment checks; 13 in `tests/liveExecution.test.ts` for dry-run gates, mocked Sepolia Uniswap V3 quote/swap, and mocked Hedera HCS submit). The live-module tests use a mocked viem transport and an injected submitter; they do not broadcast a public Sepolia or Hedera transaction. ETHGlobal still asks for a 2 to 4 minute video of a real testnet round trip, and this repo's default path is dry-run.
 
 ### Key Source Pointers
 
