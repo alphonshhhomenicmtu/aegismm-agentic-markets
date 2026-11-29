@@ -10,6 +10,8 @@ export interface AgentPolicy {
   maxTradeUsd: number;
   maxTwapDeviationBps: number;
   maxOracleAgeSec: number;
+  /** Max share (bps of vault USD value) any single asset may hold after a trade. Default 8000. */
+  maxInventoryShareBps?: number;
   allowedPairs: string[];
   hederaTopicId: string;
   hederaAccountId?: string;
@@ -39,7 +41,19 @@ export interface TradeIntent {
   amountIn: bigint;
   estimatedValueUsd: number;
   maxSlippageBps?: number;
+  /** Required: the engine fails closed and vetoes any intent without a market snapshot. */
   market?: MarketSnapshot;
+  inventory?: InventorySnapshot;
+}
+
+/**
+ * Vault inventory before the trade. `side` says whether the trade buys or sells
+ * the pair's base asset (e.g. WETH in WETH/USDC) against the quote asset.
+ */
+export interface InventorySnapshot {
+  baseValueUsd: number;
+  quoteValueUsd: number;
+  side: "buyBase" | "sellBase";
 }
 
 export interface SwapQuote {

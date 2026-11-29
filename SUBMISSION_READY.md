@@ -42,7 +42,7 @@ Autonomous AI trading agents are deploying real capital across DeFi, yet most op
 
 In accordance with ETHGlobal hackathon rules:
 - AI coding assistants (LLM-assisted TypeScript/React refactoring, Vitest test generation, and ffmpeg/Python demo-video scripting) were used as developer productivity tools.
-- Architecture decisions, ENS policy schemas, Uniswap slippage and TWAP math, Hedera HCS commitment hashing, and the Vitest suite were checked against this repo. `npm test` on 2026-11-27 is **41/41** (Vitest 3.2.7): 28 in `tests/aegismm.test.ts` and 13 in `tests/liveExecution.test.ts`. The 13 live-module tests mock Sepolia and Hedera. They do not broadcast a public transaction.
+- Architecture decisions, ENS policy schemas, Uniswap slippage and TWAP math, Hedera HCS commitment hashing, and the Vitest suite were checked against this repo. `npm test` on 2026-11-29 is **69/69** (Vitest 3.2.7): 28 in `tests/aegismm.test.ts`, 13 in `tests/liveExecution.test.ts`, and 28 in `tests/redteam.test.ts`. The 13 live-module tests mock Sepolia and Hedera. They do not broadcast a public transaction.
 
 ---
 
@@ -50,7 +50,7 @@ In accordance with ETHGlobal hackathon rules:
 
 - `npm run typecheck`: **PASS**
 - `npm run build:all`: **PASS** (TypeScript + Vite Web Console)
-- `npm test`: **41/41 PASS** on 2026-11-27, Vitest 3.2.7 (`tests/aegismm.test.ts` 28, `tests/liveExecution.test.ts` 13). Live-module cases use a mocked transport and an injected submitter. They do not broadcast a public Sepolia or Hedera transaction.
+- `npm test`: **69/69 PASS** on 2026-11-29, Vitest 3.2.7 (`tests/aegismm.test.ts` 28, `tests/liveExecution.test.ts` 13, `tests/redteam.test.ts` 28). Live-module cases use a mocked transport and an injected submitter. They do not broadcast a public Sepolia or Hedera transaction.
 - `gitleaks detect --no-git`: **0 leaks found**
 - Live Web Console headless Chrome QA (local `web/dist` and live GitHub Pages `https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/`): **HTTP 200, 0 console errors, 0 page errors, 0 failed requests**
 - Architecture Deck PDF (`https://alphonshhhomenicmtu.github.io/aegismm-agentic-markets/aegismm-architecture-deck.pdf`): **HTTP 200**

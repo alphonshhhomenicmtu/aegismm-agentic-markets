@@ -170,15 +170,39 @@ export function checkTwapCircuitBreaker(
   return { healthy: true, deviationBps };
 }
 
+/** Max tolerated clock skew for an oracle timestamp that is ahead of local time. */
+export const MAX_ORACLE_FUTURE_SKEW_SEC = 5;
+
 /**
- * Deterministic oracle staleness check.
+ * Deterministic oracle staleness check. Fails closed on non-finite input and on
+ * timestamps dated in the future beyond MAX_ORACLE_FUTURE_SKEW_SEC, which would
+ * otherwise read as "age 0" and pass as perfectly fresh.
  */
 export function checkOracleFreshness(
   oracleTimestampMs: number,
   nowMs: number,
   maxAgeSec: number
 ): OracleFreshnessResult {
-  const ageSec = Math.max(0, Math.round((nowMs - oracleTimestampMs) / 1000));
+  if (
+    !Number.isFinite(oracleTimestampMs) ||
+    !Number.isFinite(nowMs) ||
+    oracleTimestampMs <= 0
+  ) {
+    return {
+      fresh: false,
+      ageSec: Number.POSITIVE_INFINITY,
+      reason: `Stale oracle rejected: invalid oracle timestamp ${oracleTimestampMs}`,
+    };
+  }
+  const rawAgeSec = Math.round((nowMs - oracleTimestampMs) / 1000);
+  if (rawAgeSec < -MAX_ORACLE_FUTURE_SKEW_SEC) {
+    return {
+      fresh: false,
+      ageSec: rawAgeSec,
+      reason: `Stale oracle rejected: timestamp is ${-rawAgeSec}s in the future (max skew ${MAX_ORACLE_FUTURE_SKEW_SEC}s)`,
+    };
+  }
+  const ageSec = Math.max(0, rawAgeSec);
   if (ageSec > maxAgeSec) {
     return {
       fresh: false,

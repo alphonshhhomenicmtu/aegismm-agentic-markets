@@ -17,13 +17,15 @@
 [1. ENS Discovery & Policy (Sepolia / Mainnet)]
    Resolve agent.aegismm.eth text records:
    agent.status, agent.maxSlippageBps, agent.maxTradeUsd,
-   agent.maxTwapDeviationBps, agent.maxOracleAgeSec, agent.hederaTopicId
+   agent.maxTwapDeviationBps, agent.maxOracleAgeSec,
+   agent.maxInventoryShareBps, agent.hederaTopicId
           │
           ▼
-[2. Deterministic Risk & Policy Engine]
-   4 Pre-Trade Circuit Breakers:
-   1. Flash-Crash TWAP Deviation   2. Stale Oracle Reject
+[2. Deterministic Risk & Policy Engine]  (fail closed on missing/malformed data)
+   5 Pre-Trade Circuit Breakers:
+   1. Flash-Crash TWAP Deviation   2. Stale / Future-Dated Oracle Reject
    3. Slippage Ceiling Block       4. ENS Policy Revocation
+   5. Inventory Skew Cap (rebalancing trades always allowed)
           │
           ▼
 [3. Uniswap v3/v4 Execution]
@@ -65,7 +67,7 @@ npm test
 npm run live:dry-run
 ```
 
-`npm test` on 2026-11-28: Vitest 3.2.7, **41 passed / 41** (28 in `tests/aegismm.test.ts` for ENS policy parsing/revocation, Uniswap v3/v4 SDK slippage/TWAP math, 4-scenario adversarial stress lab, and Hedera HCS SHA-256 commitment checks; 13 in `tests/liveExecution.test.ts` for dry-run gates, mocked Sepolia Uniswap V3 quote/swap, and mocked Hedera HCS submit). The live-module tests use a mocked viem transport and an injected submitter; they do not broadcast a public Sepolia or Hedera transaction. ETHGlobal still asks for a 2 to 4 minute video of a real testnet round trip, and this repo's default path is dry-run.
+`npm test` on 2026-11-29: Vitest 3.2.7, **69 passed / 69** (28 in `tests/aegismm.test.ts` for ENS policy parsing/revocation, Uniswap v3/v4 SDK slippage/TWAP math, 4-scenario adversarial stress lab, and Hedera HCS SHA-256 commitment checks; 13 in `tests/liveExecution.test.ts` for dry-run gates, mocked Sepolia Uniswap V3 quote/swap, and mocked Hedera HCS submit; 28 in `tests/redteam.test.ts` for fail-closed market data, malformed oracle/price/size input, the inventory skew cap, swap-revert auditing, and circuit-breaker recovery). The live-module tests use a mocked viem transport and an injected submitter; they do not broadcast a public Sepolia or Hedera transaction. ETHGlobal still asks for a 2 to 4 minute video of a real testnet round trip, and this repo's default path is dry-run.
 
 ### Key Source Pointers
 

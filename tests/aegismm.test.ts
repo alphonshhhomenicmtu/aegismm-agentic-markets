@@ -56,6 +56,12 @@ const SAMPLE_INTENT: TradeIntent = {
   tokenOut: "0x3333333333333333333333333333333333333333",
   amountIn: 1_000_000_000_000_000_000n,
   estimatedValueUsd: 500,
+  market: {
+    spotPriceUsd: 2500,
+    twapPriceUsd: 2502,
+    oracleTimestampMs: 1_700_000_000_000 - 5_000,
+    nowMs: 1_700_000_000_000,
+  },
 };
 
 describe("ENS Policy Parsing, Validation & Fallback", () => {

@@ -23,6 +23,7 @@ export const ENS_TEXT_KEYS = {
   maxTradeUsd: "agent.maxTradeUsd",
   maxTwapDeviationBps: "agent.maxTwapDeviationBps",
   maxOracleAgeSec: "agent.maxOracleAgeSec",
+  maxInventoryShareBps: "agent.maxInventoryShareBps",
   allowedPairs: "agent.allowedPairs",
   hederaTopicId: "agent.hederaTopicId",
   hederaAccountId: "agent.hederaAccountId",
@@ -48,6 +49,10 @@ export function parseAgentPolicyFromRecords(
   const maxTradeUsd = Number(records.maxTradeUsd ?? 1000);
   const maxTwapDeviationBps = Number(records.maxTwapDeviationBps ?? 250);
   const maxOracleAgeSec = Number(records.maxOracleAgeSec ?? 60);
+  const rawInventoryShare = records.maxInventoryShareBps?.trim();
+  const maxInventoryShareBps = rawInventoryShare
+    ? Number(rawInventoryShare)
+    : undefined;
   const hederaTopicId = records.hederaTopicId?.trim();
   const rawStatus = (records.status?.trim().toLowerCase() ||
     "active") as AgentStatus;
@@ -79,6 +84,16 @@ export function parseAgentPolicyFromRecords(
       `Invalid agent.maxOracleAgeSec: ${records.maxOracleAgeSec}`
     );
   }
+  if (
+    maxInventoryShareBps !== undefined &&
+    (!Number.isInteger(maxInventoryShareBps) ||
+      maxInventoryShareBps < 5000 ||
+      maxInventoryShareBps > 10_000)
+  ) {
+    throw new Error(
+      `Invalid agent.maxInventoryShareBps: ${records.maxInventoryShareBps}`
+    );
+  }
   if (!hederaTopicId || !/^\d+\.\d+\.\d+$/.test(hederaTopicId)) {
     throw new Error(
       `Invalid or missing agent.hederaTopicId: ${records.hederaTopicId}`
@@ -98,6 +113,7 @@ export function parseAgentPolicyFromRecords(
     maxTradeUsd,
     maxTwapDeviationBps,
     maxOracleAgeSec,
+    ...(maxInventoryShareBps !== undefined ? { maxInventoryShareBps } : {}),
     allowedPairs,
     hederaTopicId,
     hederaAccountId: records.hederaAccountId?.trim() || undefined,
@@ -221,6 +237,7 @@ export class ViemEnsAgentRegistry implements EnsAgentRegistry {
       maxTradeUsd,
       maxTwapDeviationBps,
       maxOracleAgeSec,
+      maxInventoryShareBps,
       allowedPairs,
       hederaTopicId,
       hederaAccountId,
@@ -246,6 +263,10 @@ export class ViemEnsAgentRegistry implements EnsAgentRegistry {
       }),
       this.client.getEnsText({
         name: normalized,
+        key: ENS_TEXT_KEYS.maxInventoryShareBps,
+      }),
+      this.client.getEnsText({
+        name: normalized,
         key: ENS_TEXT_KEYS.allowedPairs,
       }),
       this.client.getEnsText({
@@ -266,6 +287,7 @@ export class ViemEnsAgentRegistry implements EnsAgentRegistry {
       maxTradeUsd,
       maxTwapDeviationBps,
       maxOracleAgeSec,
+      maxInventoryShareBps,
       allowedPairs,
       hederaTopicId,
       hederaAccountId,
