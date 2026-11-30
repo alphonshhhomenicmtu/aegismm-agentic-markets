@@ -22,7 +22,7 @@ const IDENTITY: AgentIdentity = {
   resolvedFrom: "offline-mock",
   policy: {
     role: "market-maker",
-    strategy: "uniswap-v4-dynamic-spread",
+    strategy: "uniswap-v3-guarded-spread",
     status: "active",
     maxSlippageBps: 50,
     maxTradeUsd: 1000,

@@ -5,7 +5,15 @@ from __future__ import annotations
 
 import base64
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+import shutil
+import subprocess
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # Fallback: headless Chrome --print-to-pdf
+    sync_playwright = None
+
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -103,7 +111,7 @@ def build_html() -> str:
       <span class="pill green">Apache-2.0 Open Source</span>
     </div>
     <h1>AegisMM</h1>
-    <p class="lead">ENS-Governed Autonomous Market Maker with Uniswap Execution Guardrails &amp; Hedera HCS SHA-256 Verifiable Audit Trails</p>
+    <p class="lead">Risk-governed agent execution and inventory-aware market making: ENS policy, Uniswap v3 guardrails, and a sequenced Hedera HCS audit trail</p>
     <div class="grid-3" style="margin-top: 28px; flex: none;">
       <div class="card accent"><h3>Live Web Console</h3><p style="font-size:13px;">alphonshhhomenicmtu.github.io/<br/>aegismm-agentic-markets/</p></div>
       <div class="card accent"><h3>GitHub Repository</h3><p style="font-size:13px;">github.com/alphonshhhomenicmtu/<br/>aegismm-agentic-markets</p></div>
@@ -150,16 +158,16 @@ def build_html() -> str:
         <div><code>agent.status</code><br/><code>maxSlippageBps</code><br/><code>maxTwapDeviationBps</code><br/><code>hederaTopicId</code></div>
       </div>
       <div class="flow-box">
-        <div><h3>2. Risk &amp; Circuit Breaker</h3><p><code>AgentMarketEngine</code> enforces 4 pre-trade deterministic gates.</p></div>
-        <div>1. TWAP Deviation<br/>2. Oracle Staleness<br/>3. Slippage Ceiling<br/>4. ENS Status Active</div>
+        <div><h3>2. Risk &amp; Circuit Breaker</h3><p><code>AgentMarketEngine</code> enforces 5 pre-trade deterministic gates.</p></div>
+        <div>1. TWAP Deviation<br/>2. Oracle Staleness<br/>3. Slippage Ceiling<br/>4. ENS Status Active<br/>5. Inventory Skew Cap</div>
       </div>
       <div class="flow-box">
-        <div><h3>3. Uniswap v3/v4</h3><p>Computes <code>sqrtPriceX96</code> quote &amp; <code>minAmountOut</code> from ENS ceiling.</p></div>
+        <div><h3>3. Uniswap v3</h3><p>Computes <code>sqrtPriceX96</code> quote &amp; <code>minAmountOut</code> from ENS ceiling.</p></div>
         <div><code>@uniswap/v3-sdk</code><br/><code>@uniswap/sdk-core</code><br/>Execute or VETO</div>
       </div>
       <div class="flow-box" style="border-color:#22c55e;">
-        <div><h3 style="color:#22c55e;">4. Hedera HCS Audit</h3><p><code>HederaHcsAdapter</code> seals canonical JSON with SHA-256.</p></div>
-        <div>HCS Topic Submit<br/>Mirror Node Read<br/>Verifiable Reputation</div>
+        <div><h3 style="color:#22c55e;">4. Hedera HCS Audit</h3><p><code>SequencedAuditLog</code> commits intent, then outcome, hash-chained with SHA-256.</p></div>
+        <div>Intent &rarr; Outcome<br/>agentSeq Gap Check<br/>Mirror Node Verify</div>
       </div>
     </div>
   </div>
@@ -198,7 +206,7 @@ def build_html() -> str:
     <h2><code>sqrtPriceX96</code> Math, Fee-Tier Slippage &amp; TWAP Circuit Breaker</h2>
     <div class="grid-2">
       <div class="card accent">
-        <h3>Deterministic Uniswap v3/v4 Quoting</h3>
+        <h3>Deterministic Uniswap v3 Quoting (QuoterV2 + SwapRouter02)</h3>
         <ul>
           <li>Integrates <code>@uniswap/v3-sdk</code> (<code>^3.31.11</code>) and <code>@uniswap/sdk-core</code> (<code>^7.22.0</code>).</li>
           <li>Derives exact execution bounds: <code>minAmountOut = expectedOut * (10_000 - maxSlippageBps) / 10_000</code>.</li>
@@ -211,12 +219,12 @@ def build_html() -> str:
           <tr><th>Guardrail</th><th>Default ENS Cap</th><th>Action on Breach</th></tr>
           <tr><td>TWAP Deviation</td><td><code>250 bps</code></td><td><code>RISK_VETOED</code></td></tr>
           <tr><td>Slippage Ceiling</td><td><code>50 bps</code></td><td><code>RISK_VETOED</code></td></tr>
-          <tr><td>Oracle Freshness</td><td><code>120 sec</code></td><td><code>RISK_VETOED</code></td></tr>
+          <tr><td>Oracle Freshness</td><td><code>60 sec</code></td><td><code>RISK_VETOED</code></td></tr>
         </table>
       </div>
     </div>
   </div>
-  <div class="ftr"><span>No swap reaches Uniswap unless all 4 deterministic invariants hold</span><span>05 / 10</span></div>
+  <div class="ftr"><span>No swap reaches Uniswap unless all 5 deterministic invariants hold</span><span>05 / 10</span></div>
 </section>
 
 <!-- SLIDE 6: HEDERA TRACK -->
@@ -228,16 +236,17 @@ def build_html() -> str:
       <div class="card ok">
         <h3><code>@hashgraph/sdk</code> + Mirror Node Reader</h3>
         <ul>
-          <li><code>HederaHcsAdapter</code> submits canonicalized JSON decision records to Hedera Consensus Service (<code>@hashgraph/sdk ^2.81.0</code>).</li>
+          <li><code>HederaHcsAuditLog</code> submits canonicalized JSON decision records to Hedera Consensus Service (<code>@hashgraph/sdk ^2.81.0</code>).</li>
           <li><code>HederaMirrorReader</code> queries <code>testnet.mirrornode.hedera.com/api/v1</code> to verify sequence numbers and consensus timestamps.</li>
-          <li><code>verifyDecisionCommitment</code> recomputes SHA-256 in-browser and in tests to detect any post-hoc log tampering.</li>
+          <li>Every decision commits a <code>TRADE_INTENT</code> before quoting; the outcome references it. Each message carries <code>agentSeq</code> and <code>prevCommitment</code>.</li>
+          <li><code>verifyAuditTrail</code> flags edited payloads, sequence gaps, unresolved intents, and onchain swaps missing from HCS.</li>
         </ul>
       </div>
       <div class="card accent">
-        <h3>Verifiable Agent Reputation Score</h3>
-        <p><code>computeAgentReputation</code> aggregates <code>SWAP_EXECUTED</code> and <code>RISK_VETOED</code> records directly from HCS Mirror Node history.</p>
-        <div class="stat">100% Verifiable</div>
-        <p style="font-size:14px;">Safe vetoes preserve reputation; tampered commitments fail SHA-256 verification immediately.</p>
+        <h3>Rogue-Agent Omission Defense</h3>
+        <p>Hiding a bad or reverted trade leaves an open intent or an <code>agentSeq</code> gap; a swap that skipped HCS entirely shows up when the wallet's Sepolia history is reconciled against the trail.</p>
+        <div class="stat">11 integrity tests</div>
+        <p style="font-size:14px;"><code>computeAgentReputation</code> scores agents from the same Mirror Node history.</p>
       </div>
     </div>
   </div>
@@ -250,7 +259,7 @@ def build_html() -> str:
   <div>
     <h2>Interactive Command Center, ENS Controls &amp; Slippage Telemetry</h2>
     <div class="grid-3">
-      <div class="card"><img class="shot" src="{s1}" /><h3 style="margin-top:10px;">Command Center</h3><p style="font-size:13px;">Live ENS policy resolution &amp; real-time trade decision feed.</p></div>
+      <div class="card"><img class="shot" src="{s1}" /><h3 style="margin-top:10px;">Command Center</h3><p style="font-size:13px;">ENS policy card and trade decision feed (simulated engine).</p></div>
       <div class="card"><img class="shot" src="{s2}" /><h3 style="margin-top:10px;">ENS Revocation</h3><p style="font-size:13px;">One-click <code>agent.status=revoked</code> kill-switch verification.</p></div>
       <div class="card"><img class="shot" src="{s3}" /><h3 style="margin-top:10px;">Uniswap Slippage</h3><p style="font-size:13px;">Execution slippage vs. ENS ceiling &amp; WETH/USDC skew.</p></div>
     </div>
@@ -265,7 +274,7 @@ def build_html() -> str:
     <h2>4-Scenario Adversarial Breaker Lab &amp; SHA-256 Audit Stream</h2>
     <div class="grid-2">
       <div class="card"><img class="shot-lg" src="{s4}" /><p style="margin-top:8px;font-size:13px;">Flash-crash TWAP, stale oracle, slippage breach &amp; ENS revocation all deterministically vetoed.</p></div>
-      <div class="card"><img class="shot-lg" src="{s5}" /><p style="margin-top:8px;font-size:13px;">Live Hedera HCS SHA-256 commitment verification &amp; Mirror Node reputation stream.</p></div>
+      <div class="card"><img class="shot-lg" src="{s5}" /><p style="margin-top:8px;font-size:13px;">HCS SHA-256 commitment verification (local trail) and live Mirror Node query.</p></div>
     </div>
   </div>
   <div class="ftr"><span>Every adversarial scenario is backed by automated Vitest assertions</span><span>08 / 10</span></div>
@@ -283,7 +292,7 @@ def build_html() -> str:
           <tr><th>Check</th><th>Result</th></tr>
           <tr><td><code>npm run typecheck</code></td><td>PASS (0 TS errors)</td></tr>
           <tr><td><code>npm run build:all</code></td><td>PASS (Core + Vite Web)</td></tr>
-          <tr><td><code>npm test</code> (Vitest)</td><td><strong>25 / 25 PASS</strong></td></tr>
+          <tr><td><code>npm test</code> (Vitest)</td><td><strong>80 / 80 PASS</strong></td></tr>
           <tr><td>Headless Chrome QA</td><td>0 console / page errors</td></tr>
           <tr><td>YouTube 1080p Demo</td><td>Public &middot; oEmbed HTTP 200</td></tr>
         </table>
@@ -291,7 +300,7 @@ def build_html() -> str:
       <div class="card accent">
         <h3>Explicit AI-Tool Disclosure</h3>
         <p>In accordance with ETHGlobal rules, LLM coding assistants were used for TypeScript/React refactoring, Vitest generation, and demo-video scripting.</p>
-        <p>All architecture design, ENS policy schemas, Uniswap TWAP/slippage math, Hedera HCS hashing, and all 25/25 test assertions were reviewed and verified by the human builder.</p>
+        <p>All architecture design, ENS policy schemas, Uniswap TWAP/slippage math, Hedera HCS hashing, and all 80/80 test assertions were reviewed and verified by the human builder.</p>
       </div>
     </div>
   </div>
@@ -314,9 +323,9 @@ def build_html() -> str:
         </ul>
       </div>
       <div class="card ok">
-        <h3>Mainnet &amp; Uniswap v4 Hook Roadmap</h3>
+        <h3>Roadmap (Not Yet Built)</h3>
         <ul>
-          <li><strong>Phase 2</strong>: Deploy Uniswap v4 <code>beforeSwap</code> Hook enforcing ENS policy signatures on-chain.</li>
+          <li><strong>Next</strong>: a Uniswap v4 <code>beforeSwap</code> hook on the Sepolia <code>PoolManager</code> that reads the same ENS policy, so guardrails hold even if the offchain agent is bypassed. Today's execution path is v3 only.</li>
           <li><strong>Phase 3</strong>: Multi-agent HCS reputation staking &amp; automated liquidity rebalancing across Base/Arbitrum.</li>
         </ul>
       </div>
@@ -332,6 +341,29 @@ def build_html() -> str:
 def main() -> None:
     html_path = DOCS / "_deck_render.html"
     html_path.write_text(build_html(), encoding="utf-8")
+
+    if sync_playwright is None:
+        OUT_PDF.unlink(missing_ok=True)
+        # Chrome can exit non-zero on macOS from its teardown watchdog after the
+        # PDF is written, so success is judged by the output file.
+        subprocess.run(
+            [
+                CHROME,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-pdf-header-footer",
+                f"--print-to-pdf={OUT_PDF}",
+                html_path.as_uri(),
+            ],
+            check=False,
+            capture_output=True,
+        )
+        if not OUT_PDF.exists() or OUT_PDF.stat().st_size == 0:
+            raise SystemExit("Chrome did not produce the deck PDF")
+        html_path.unlink(missing_ok=True)
+        shutil.copyfile(OUT_PDF, WEB_PUBLIC_PDF)
+        print(f"PDF_BUILT (chrome): {OUT_PDF} ({OUT_PDF.stat().st_size} bytes)")
+        return
 
     with sync_playwright() as p:
         browser = p.chromium.launch(

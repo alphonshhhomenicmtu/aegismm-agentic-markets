@@ -1,5 +1,7 @@
 # AegisMM — ETHGlobal Agentic Markets Flagship Plan
 
+> **Note:** This is the original pre-build plan, kept for history. What actually shipped, and what is live versus simulated, is documented in [README.md](./README.md) and [SUBMISSION_READY.md](./SUBMISSION_READY.md). The execution path is Uniswap v3 only; v4 is roadmap.
+
 > **Event:** ETHGlobal Agentic Markets (Async Online Hackathon)
 > **Dates:** December 3 – December 10, 2026 (Signup: Dec 2, 17:00 UTC)
 > **Prize Pool:** $25,000 USD (Solo-eligible)
@@ -40,7 +42,7 @@
 ### 2.2 Testnet Contracts & Faucets
 - **Ethereum Sepolia (Chain ID: `11155111`)**
   - **ENS Registry:** `0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e`
-  - **Uniswap v4 `PoolManager`:** `0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`
+  - **Uniswap v4 `PoolManager` (roadmap reference only):** `0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`
   - **Uniswap `UniversalRouter`:** `0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD`
   - **Uniswap `SwapRouter02`:** `0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E`
   - **Faucets:** Alchemy / Infura / Google Cloud Web3 Sepolia Faucet
@@ -76,7 +78,7 @@ Zero fake mocks in live mode: every trade decision reads real ENS text records, 
             ▼
 [3. Uniswap Execution (Sepolia)]
    Fetch quote -> Compute minAmountOut from `agent.maxSlippageBps`
-   -> Execute via SwapRouter02 / UniversalRouter / v4 PoolManager
+   -> Execute via SwapRouter02 exactInputSingle (v4 PoolManager hook: roadmap)
    -> Capture `txHash`, `blockNumber`, `effectivePrice`, `actualSlippageBps`.
             │
             ▼
@@ -90,7 +92,7 @@ Zero fake mocks in live mode: every trade decision reads real ENS text records, 
 
 ### 3.3 Track-Stacking Matrix
 1. **ENS Track:** Uses ENS not only for human-readable agent naming (`*.aegismm.eth`), but as a decentralized **Agent Policy & Cross-Chain Audit Registry** via standardized `agent.*` text records.
-2. **Uniswap Track:** Autonomous market-making / rebalancing engine quoting and settling real swaps on Sepolia (`SwapRouter02` / `UniversalRouter` / `v4 PoolManager`) with strict slippage enforcement derived from on-chain ENS policy.
+2. **Uniswap Track:** Autonomous market-making / rebalancing engine quoting and settling real swaps on Sepolia (`SwapRouter02`; a v4 `PoolManager` hook is roadmap) with strict slippage enforcement derived from on-chain ENS policy.
 3. **Hedera Track:** Sub-second, low-fee immutable audit stream on **Hedera Consensus Service (HCS)** + Mirror Node verification computing a tamper-proof agent reputation score.
 4. **Finalist Track:** Cohesive full-stack UX + live end-to-end multi-network verification with zero mocked chain data.
 

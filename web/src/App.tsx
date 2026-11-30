@@ -3,14 +3,19 @@ import {
   AgentMarketEngine,
   DEFAULT_DEMO_IDENTITIES,
   HederaMirrorReader,
+  ENS_TEXT_KEYS,
   MockEnsAgentRegistry,
+  SequencedAuditLog,
   SimulatedHederaAuditLog,
   SimulatedUniswapExecutor,
   ViemEnsAgentRegistry,
   computeAgentReputation,
+  verifyAuditTrail,
   verifyDecisionCommitment,
   type AgentIdentity,
   type AuditRecord,
+  type AuditTrailReport,
+  type EnsAgentRecordProbe,
   type ExecutionResult,
   type TradeIntent,
 } from "@aegismm/core";
@@ -18,6 +23,65 @@ import {
 const AGENT_NAME = "agent.aegismm.eth";
 const WETH_SEPOLIA = "0x2222222222222222222222222222222222222222" as const;
 const USDC_SEPOLIA = "0x3333333333333333333333333333333333333333" as const;
+
+type EnsNetwork = "mainnet" | "sepolia";
+
+interface MirrorResult {
+  topicId: string;
+  count: number;
+  report?: AuditTrailReport;
+  error?: string;
+}
+
+function LiveBadge({ label }: { label: string }) {
+  return <span className="badge badge-live">LIVE &middot; {label}</span>;
+}
+
+function SimBadge({ label }: { label: string }) {
+  return <span className="badge badge-sim">SIMULATED &middot; {label}</span>;
+}
+
+function IntegrityLine({ report }: { report: AuditTrailReport }) {
+  return (
+    <div className={`integrity ${report.intact ? "ok" : "bad"}`}>
+      <strong>
+        {report.intact ? "Trail intact" : `Trail broken (${report.issues.length} issue${report.issues.length === 1 ? "" : "s"})`}
+      </strong>{" "}
+      &mdash; {report.checkedRecords} messages, agentSeq 1..{report.lastAgentSeq}, hash chain{" "}
+      {report.intact ? "linked" : "checked"}
+      {report.pendingIntent ? ", 1 intent in flight" : ""}
+      {report.issues.length > 0 && (
+        <ul>
+          {report.issues.map((issue, i) => (
+            <li key={i}>
+              <span className="mono">{issue.code}</span>: {issue.detail}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const BIND_COMMANDS = `# Sepolia, once the agent wallet holds test ETH (Foundry cast).
+# Never paste a key into a shell history; use an encrypted keystore account.
+export RPC=https://ethereum-sepolia-rpc.publicnode.com
+export NAME=agent.aegismm.eth
+export NODE=$(cast namehash $NAME)
+export RESOLVER=$(cast call 0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e \\
+  "resolver(bytes32)(address)" $NODE --rpc-url $RPC)
+
+for kv in "agent.status=active" "agent.maxSlippageBps=50" \\
+          "agent.maxTradeUsd=2500" "agent.maxTwapDeviationBps=250" \\
+          "agent.maxOracleAgeSec=60" "agent.maxInventoryShareBps=8000" \\
+          "agent.allowedPairs=WETH/USDC" "agent.hederaTopicId=0.0.<topic>"; do
+  cast send $RESOLVER "setText(bytes32,string,string)" $NODE \\
+    "\${kv%%=*}" "\${kv#*=}" --rpc-url $RPC --account aegismm-agent
+done
+
+# Kill switch: one transaction, no redeploy.
+cast send $RESOLVER "setText(bytes32,string,string)" $NODE \\
+  agent.status revoked --rpc-url $RPC --account aegismm-agent`;
 
 interface SlippagePoint {
   seq: number;
@@ -28,7 +92,7 @@ interface SlippagePoint {
 export default function App() {
   const ensRegistryRef = useRef(new MockEnsAgentRegistry(DEFAULT_DEMO_IDENTITIES));
   const uniswapRef = useRef(new SimulatedUniswapExecutor());
-  const hederaRef = useRef(new SimulatedHederaAuditLog());
+  const hederaRef = useRef(new SequencedAuditLog(new SimulatedHederaAuditLog()));
 
   const [identity, setIdentity] = useState<AgentIdentity>(
     DEFAULT_DEMO_IDENTITIES[AGENT_NAME]
@@ -39,7 +103,13 @@ export default function App() {
   const [wethSharePct, setWethSharePct] = useState<number>(50);
   const [ensLookupInput, setEnsLookupInput] = useState<string>("vitalik.eth");
   const [ensLookupNote, setEnsLookupNote] = useState<string>("");
+  const [ensNetwork, setEnsNetwork] = useState<EnsNetwork>("mainnet");
+  const [ensProbe, setEnsProbe] = useState<EnsAgentRecordProbe | null>(null);
   const [mirrorNote, setMirrorNote] = useState<string>("");
+  const [mirrorTopic, setMirrorTopic] = useState<string>("");
+  const [mirrorResult, setMirrorResult] = useState<MirrorResult | null>(null);
+  const [localIntegrity, setLocalIntegrity] = useState<AuditTrailReport | null>(null);
+  const [omissionDemo, setOmissionDemo] = useState<AuditTrailReport | null>(null);
   const [verifiedHashes, setVerifiedHashes] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<boolean>(false);
   const [sessionVersion, setSessionVersion] = useState<number>(0);
@@ -49,7 +119,8 @@ export default function App() {
       new AgentMarketEngine(
         ensRegistryRef.current,
         uniswapRef.current,
-        hederaRef.current
+        hederaRef.current,
+        { commitIntents: true }
       ),
     [sessionVersion]
   );
@@ -67,7 +138,7 @@ export default function App() {
   async function seedBaseline(): Promise<void> {
     ensRegistryRef.current = new MockEnsAgentRegistry(DEFAULT_DEMO_IDENTITIES);
     uniswapRef.current = new SimulatedUniswapExecutor();
-    hederaRef.current = new SimulatedHederaAuditLog();
+    hederaRef.current = new SequencedAuditLog(new SimulatedHederaAuditLog());
     setSessionVersion((v) => v + 1);
     setIdentity(DEFAULT_DEMO_IDENTITIES[AGENT_NAME]);
     setAuditRecords([]);
@@ -76,7 +147,11 @@ export default function App() {
     setVerifiedHashes({});
     setLastResult(null);
     setMirrorNote("");
+    setMirrorResult(null);
     setEnsLookupNote("");
+    setEnsProbe(null);
+    setLocalIntegrity(null);
+    setOmissionDemo(null);
   }
 
   useEffect(() => {
@@ -145,6 +220,10 @@ export default function App() {
         updatedIdentity.policy.hederaTopicId
       );
       setAuditRecords([...records].reverse());
+      setLocalIntegrity(
+        await verifyAuditTrail(records, { ensName: updatedIdentity.ensName })
+      );
+      setOmissionDemo(null);
 
       const recordedBps =
         result.receipt?.effectiveSlippageBps ??
@@ -177,37 +256,75 @@ export default function App() {
 
   async function handleLiveEnsLookup(): Promise<void> {
     setBusy(true);
-    setEnsLookupNote("Querying Ethereum Mainnet ENS via public viem RPC...");
+    setEnsProbe(null);
+    const name = ensLookupInput.trim();
+    setEnsLookupNote(`Reading ${name} and all agent.* text records from ${ensNetwork} ENS...`);
     try {
-      const viemRegistry = new ViemEnsAgentRegistry(undefined, "mainnet");
-      const resolved = await viemRegistry.resolveAgent(ensLookupInput.trim());
-      setIdentity(resolved);
-      setEnsLookupNote(`Resolved ${resolved.ensName} from ${resolved.resolvedFrom}`);
+      const viemRegistry = new ViemEnsAgentRegistry(undefined, ensNetwork);
+      const probe = await viemRegistry.readAgentRecords(name);
+      setEnsProbe(probe);
+      if (!probe.address) {
+        setEnsLookupNote(`${probe.ensName} has no address on ${ensNetwork}. Nothing to bind.`);
+        return;
+      }
+      try {
+        const resolved = await viemRegistry.resolveAgent(name);
+        setIdentity(resolved);
+        setEnsLookupNote(
+          `Bound live policy from ${resolved.ensName} (${resolved.resolvedFrom}). The identity card now shows the onchain records.`
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setEnsLookupNote(
+          `Live read succeeded, but the policy parser refused to bind it: ${msg}. ` +
+            `That is the fail-closed path working: a name without AegisMM agent.* records ` +
+            `(for example vitalik.eth) never becomes a trading policy. The simulator keeps ` +
+            `using the demo record for agent.aegismm.eth.`
+        );
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setEnsLookupNote(
-        `Public ENS lookup note: ${msg} (AegisMM custom text records like agent.hederaTopicId are required for full policy binding).`
-      );
+      setEnsLookupNote(`ENS RPC read failed: ${msg}`);
     } finally {
       setBusy(false);
     }
   }
 
   async function handleLiveMirrorRead(): Promise<void> {
+    const topicId = (mirrorTopic.trim() || identity.policy.hederaTopicId).trim();
     setBusy(true);
-    setMirrorNote("Fetching Hedera Testnet Mirror Node HCS topic...");
+    setMirrorResult(null);
+    setMirrorNote(`Fetching topic ${topicId} from the Hedera Testnet Mirror Node...`);
     try {
       const reader = new HederaMirrorReader();
-      const liveRecords = await reader.fetchEvents(identity.policy.hederaTopicId);
+      const liveRecords = await reader.fetchEvents(topicId);
+      const report =
+        liveRecords.length > 0 ? await verifyAuditTrail(liveRecords) : undefined;
+      setMirrorResult({ topicId, count: liveRecords.length, report });
       setMirrorNote(
-        `Mirror Node responded: ${liveRecords.length} HCS messages on topic ${identity.policy.hederaTopicId}.`
+        liveRecords.length > 0
+          ? `Mirror Node returned ${liveRecords.length} HCS messages on ${topicId}. Integrity check below runs in your browser.`
+          : `Mirror Node returned no messages for ${topicId}. The demo topic id is a placeholder until a funded operator creates the topic; paste any live topic id to verify it.`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setMirrorNote(`Mirror Node query info: ${msg}`);
+      setMirrorResult({ topicId, count: 0, error: msg });
+      setMirrorNote(`Mirror Node request for ${topicId} failed: ${msg}`);
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleSimulateOmission(): Promise<void> {
+    const records = await hederaRef.current.fetchEvents(identity.policy.hederaTopicId);
+    const lastVeto = [...records].reverse().find((r) => r.event.type === "RISK_VETOED");
+    if (!lastVeto) {
+      setOmissionDemo(null);
+      setMirrorNote("Run a vetoed scenario first (1, 2, 3, or 4), then simulate the rogue omission.");
+      return;
+    }
+    const withheld = records.filter((r) => r !== lastVeto);
+    setOmissionDemo(await verifyAuditTrail(withheld, { ensName: identity.ensName }));
   }
 
   async function handleVerifyHash(record: AuditRecord): Promise<void> {
@@ -224,10 +341,10 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <h1>AegisMM — Agentic Market Maker &amp; Arbitrage Command Center</h1>
+          <h1>AegisMM &mdash; Risk-Governed Agent Execution Console</h1>
           <p>
-            ENS-Governed Policy Guardrails &bull; Uniswap v3/v4 Slippage &amp; TWAP
-            Engine &bull; Hedera HCS Verifiable Audit Trail
+            ENS policy guardrails &bull; Uniswap v3 (QuoterV2 + SwapRouter02)
+            slippage &amp; TWAP checks &bull; Hedera HCS sequenced audit trail
           </p>
         </div>
         <div className="topbar-metrics">
@@ -246,11 +363,29 @@ export default function App() {
         </div>
       </header>
 
+      <div className="mode-strip">
+        <div>
+          <LiveBadge label="public network read" /> Runs in your browser against a
+          real network: Ethereum ENS over a public RPC, and the Hedera Testnet Mirror
+          Node REST API. No wallet, no keys.
+        </div>
+        <div>
+          <SimBadge label="local engine" /> The same TypeScript policy engine and
+          SHA-256 commitments the CLI uses, wired to an in-memory Uniswap v3 quote model
+          and an in-memory HCS log. Nothing here is broadcast.
+        </div>
+      </div>
+
       <main className="grid-main">
         {/* ENS Agent Identity Card */}
         <section className="card col-5">
           <div className="card-header">
             <h2>ENS Agent Identity &amp; Policy</h2>
+            {identity.resolvedFrom === "offline-mock" ? (
+              <SimBadge label="demo record" />
+            ) : (
+              <LiveBadge label={identity.resolvedFrom ?? "rpc"} />
+            )}
             <span
               className={`badge ${
                 identity.policy.status === "active"
@@ -294,6 +429,13 @@ export default function App() {
               <div className="kv-value">{identity.policy.maxOracleAgeSec}s</div>
             </div>
             <div className="kv-item">
+              <div className="kv-label">agent.maxInventoryShareBps</div>
+              <div className="kv-value">
+                {identity.policy.maxInventoryShareBps ?? 8000} bps
+                {identity.policy.maxInventoryShareBps === undefined ? " (default)" : ""}
+              </div>
+            </div>
+            <div className="kv-item">
               <div className="kv-label">agent.allowedPairs</div>
               <div className="kv-value">
                 {identity.policy.allowedPairs.join(", ")}
@@ -320,7 +462,18 @@ export default function App() {
             </button>
           </div>
 
+          <div className="subpanel-title">
+            <LiveBadge label="ENS read" /> Read any name&apos;s agent.* records
+          </div>
           <div className="row-actions">
+            <select
+              value={ensNetwork}
+              onChange={(e) => setEnsNetwork(e.target.value as EnsNetwork)}
+              aria-label="ENS network"
+            >
+              <option value="mainnet">Mainnet</option>
+              <option value="sepolia">Sepolia</option>
+            </select>
             <input
               type="text"
               value={ensLookupInput}
@@ -340,13 +493,36 @@ export default function App() {
               {ensLookupNote}
             </p>
           )}
+          {ensProbe && (
+            <table className="records-table">
+              <tbody>
+                <tr>
+                  <td className="mono">address</td>
+                  <td className="mono">{ensProbe.address ?? "not set"}</td>
+                </tr>
+                {(Object.keys(ENS_TEXT_KEYS) as Array<keyof typeof ENS_TEXT_KEYS>).map(
+                  (key) => (
+                    <tr key={key}>
+                      <td className="mono">{ENS_TEXT_KEYS[key]}</td>
+                      <td className={ensProbe.records[key] ? "mono" : "mono muted"}>
+                        {ensProbe.records[key] ??
+                          (ensProbe.missingRequired.includes(key)
+                            ? "missing (required)"
+                            : "not set (default applies)")}
+                      </td>
+                    </tr>
+                  )
+                )}
+              </tbody>
+            </table>
+          )}
         </section>
 
         {/* Uniswap Execution & Inventory Skew */}
         <section className="card col-7">
           <div className="card-header">
             <h2>Uniswap Execution Slippage &amp; Inventory Skew</h2>
-            <span className="badge badge-blue">Uniswap v3 / v4 Guarded</span>
+            <SimBadge label="Uniswap v3 quote model" />
           </div>
 
           <div className="chart-row">
@@ -449,7 +625,7 @@ export default function App() {
         <section className="card col-12">
           <div className="card-header">
             <h2>Adversarial Stress Lab (4 Risk Scenarios + Baseline)</h2>
-            <span className="badge badge-amber">Deterministic Policy Engine</span>
+            <SimBadge label="deterministic stress tests" />
           </div>
 
           <div className="scenario-grid">
@@ -507,7 +683,10 @@ export default function App() {
                 ? `Tx ${lastResult.receipt?.txHash} settled with ${lastResult.receipt?.effectiveSlippageBps} bps slippage.`
                 : lastResult.vetoReason}
               <div className="mono muted" style={{ marginTop: 6 }}>
-                HCS Commitment: {lastResult.auditRecord.commitmentHash}
+                Intent commitment (published first): {lastResult.intentRecord?.commitmentHash}
+              </div>
+              <div className="mono muted">
+                Outcome commitment: {lastResult.auditRecord.commitmentHash}
               </div>
             </div>
           )}
@@ -516,7 +695,44 @@ export default function App() {
         {/* Hedera HCS Immutable Audit-Log Stream */}
         <section className="card col-12">
           <div className="card-header">
-            <h2>Hedera HCS Immutable Audit-Log Stream</h2>
+            <h2>Hedera HCS Sequenced Audit Trail</h2>
+            <SimBadge label="in-memory HCS log" />
+          </div>
+
+          <p className="muted" style={{ marginTop: 0 }}>
+            Every decision publishes a <span className="mono">TRADE_INTENT</span> before
+            any quote or swap, then a <span className="mono">SWAP_EXECUTED</span> or{" "}
+            <span className="mono">RISK_VETOED</span> outcome that points back at it.
+            Each message carries a per-agent <span className="mono">agentSeq</span> and the
+            previous message&apos;s commitment, so a withheld message leaves a visible gap.
+          </p>
+
+          {localIntegrity && <IntegrityLine report={localIntegrity} />}
+
+          <div className="row-actions">
+            <button className="btn-danger" onClick={() => void handleSimulateOmission()} disabled={busy}>
+              Simulate rogue agent: hide the last veto
+            </button>
+          </div>
+          {omissionDemo && (
+            <>
+              <p className="muted" style={{ marginBottom: 4 }}>
+                Verifier output after deleting the newest RISK_VETOED from a copy of the trail:
+              </p>
+              <IntegrityLine report={omissionDemo} />
+            </>
+          )}
+
+          <div className="subpanel-title" style={{ marginTop: 16 }}>
+            <LiveBadge label="Hedera Testnet Mirror Node" /> Verify any live topic
+          </div>
+          <div className="row-actions">
+            <input
+              type="text"
+              value={mirrorTopic}
+              onChange={(e) => setMirrorTopic(e.target.value)}
+              placeholder={`${identity.policy.hederaTopicId} (placeholder until the topic is created)`}
+            />
             <button
               className="btn-primary"
               onClick={() => void handleLiveMirrorRead()}
@@ -525,12 +741,16 @@ export default function App() {
               Query Live Hedera Testnet Mirror
             </button>
           </div>
-
           {mirrorNote && (
-            <p className="muted" style={{ marginTop: 0 }}>
+            <p className="muted" style={{ marginTop: 8 }}>
               {mirrorNote}
             </p>
           )}
+          {mirrorResult?.report && <IntegrityLine report={mirrorResult.report} />}
+
+          <div className="subpanel-title" style={{ marginTop: 16 }}>
+            <SimBadge label="local trail" /> Messages
+          </div>
 
           <div className="audit-list">
             {auditRecords.length === 0 && (
@@ -552,13 +772,15 @@ export default function App() {
                         className={`badge ${
                           rec.event.type === "SWAP_EXECUTED"
                             ? "badge-green"
-                            : "badge-red"
+                            : rec.event.type === "TRADE_INTENT"
+                              ? "badge-blue"
+                              : "badge-red"
                         }`}
                       >
                         {rec.event.type}
                       </span>
                       <span className="mono">
-                        #{rec.sequenceNumber} &bull; {rec.event.pair}
+                        HCS #{rec.sequenceNumber} &bull; agentSeq {rec.event.agentSeq ?? "-"} &bull; {rec.event.pair}
                       </span>
                     </div>
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -573,8 +795,10 @@ export default function App() {
                     </div>
                   </div>
                   <div className="muted">
-                    {rec.event.reason ??
-                      `Tx ${rec.event.sepoliaTxHash} | Slippage ${rec.event.slippageBps ?? 0} bps`}
+                    {rec.event.type === "TRADE_INTENT"
+                      ? `Committed before quoting. Policy snapshot ${rec.event.policySnapshotHash?.slice(0, 18)}...`
+                      : rec.event.reason ??
+                        `Simulated tx ${rec.event.sepoliaTxHash} | Slippage ${rec.event.slippageBps ?? 0} bps`}
                   </div>
                   <div className="mono muted">
                     Commitment: {rec.commitmentHash}
@@ -583,6 +807,21 @@ export default function App() {
               );
             })}
           </div>
+        </section>
+
+        <section className="card col-12">
+          <div className="card-header">
+            <h2>Bind a Live ENS Agent (Judge Notes)</h2>
+            <span className="badge badge-amber">Not yet broadcast</span>
+          </div>
+          <p className="muted" style={{ marginTop: 0 }}>
+            <span className="mono">agent.aegismm.eth</span> in the simulator is a local demo
+            record. Public names like <span className="mono">vitalik.eth</span> resolve live
+            but carry no <span className="mono">agent.*</span> keys, so the parser refuses
+            them by design. Writing the records below to a Sepolia name, then reading it
+            with the Sepolia option above, binds a real onchain policy with no code change.
+          </p>
+          <pre className="code-block">{BIND_COMMANDS}</pre>
         </section>
       </main>
     </div>

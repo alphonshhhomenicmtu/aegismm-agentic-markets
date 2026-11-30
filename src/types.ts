@@ -79,6 +79,7 @@ export interface SwapReceipt {
 
 export type AuditEventType =
   | "POLICY_CHECK"
+  | "TRADE_INTENT"
   | "SWAP_EXECUTED"
   | "RISK_VETOED";
 
@@ -92,6 +93,17 @@ export interface AuditEvent {
   amountOut?: string;
   slippageBps?: number;
   reason?: string;
+  /**
+   * Per-agent monotonic counter stamped by `SequencedAuditLog` (1, 2, 3, ...).
+   * A missing number in the trail means a message was withheld.
+   */
+  agentSeq?: number;
+  /** Commitment of the agent's previous message (hash chain link). */
+  prevCommitment?: string;
+  /** On outcomes: commitment of the TRADE_INTENT this outcome resolves. */
+  intentCommitment?: string;
+  /** SHA-256 of the canonical ENS policy that was in force for this decision. */
+  policySnapshotHash?: string;
   commitmentHash?: string;
 }
 
@@ -120,5 +132,7 @@ export interface ExecutionResult {
   quote?: SwapQuote;
   receipt?: SwapReceipt;
   auditRecord: AuditRecord;
+  /** Present when the engine runs with `commitIntents`. */
+  intentRecord?: AuditRecord;
   vetoReason?: string;
 }

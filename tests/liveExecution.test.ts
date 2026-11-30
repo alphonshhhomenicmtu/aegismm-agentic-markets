@@ -31,8 +31,8 @@ import {
 
 const QUOTER = SEPOLIA_UNISWAP_ADDRESSES.v3QuoterV2.toLowerCase();
 const ROUTER = SEPOLIA_UNISWAP_ADDRESSES.swapRouter02.toLowerCase();
-const TOKEN_IN = "0xfff9976782d46cc05630d1f6ebab18b2324d6b14";
-const TOKEN_OUT = "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238";
+const TOKEN_IN = "0xfff9976782d46cc05630d1f6ebab18b2324d6b14"; // gitleaks:allow (public Sepolia token address)
+const TOKEN_OUT = "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"; // gitleaks:allow (public Sepolia token address)
 const QUOTE_OUT = 2_500_000n;
 const SENTINEL = "cafebabe-sentinel-key-material-do-not-leak";
 

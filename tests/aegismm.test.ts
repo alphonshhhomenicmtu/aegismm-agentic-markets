@@ -37,7 +37,7 @@ const SAMPLE_IDENTITY: AgentIdentity = {
   resolvedFrom: "offline-mock",
   policy: {
     role: "market-maker",
-    strategy: "uniswap-v4-dynamic-spread",
+    strategy: "uniswap-v3-guarded-spread",
     status: "active",
     maxSlippageBps: 50,
     maxTradeUsd: 1000,
@@ -68,7 +68,7 @@ describe("ENS Policy Parsing, Validation & Fallback", () => {
   it("parses valid ENS text records into AgentPolicy with defaults", () => {
     const policy = parseAgentPolicyFromRecords({
       role: "intent-solver",
-      strategy: "uniswap-v4-twap",
+      strategy: "uniswap-v3-twap",
       maxSlippageBps: "35",
       maxTradeUsd: "2500",
       allowedPairs: "WETH/USDC, UNI/USDC",
@@ -78,7 +78,7 @@ describe("ENS Policy Parsing, Validation & Fallback", () => {
 
     expect(policy).toEqual({
       role: "intent-solver",
-      strategy: "uniswap-v4-twap",
+      strategy: "uniswap-v3-twap",
       status: "active",
       maxSlippageBps: 35,
       maxTradeUsd: 2500,
@@ -163,7 +163,7 @@ describe("ENS Policy Parsing, Validation & Fallback", () => {
   });
 });
 
-describe("Uniswap v3/v4 Math & Circuit Breakers", () => {
+describe("Uniswap v3 Math & Circuit Breakers", () => {
   it("computes minAmountOut accurately for 50 bps and 100 bps", () => {
     expect(computeMinAmountOut(10_000n, 50)).toBe(9_950n);
     expect(computeMinAmountOut(1_000_000n, 100)).toBe(990_000n);

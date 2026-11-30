@@ -29,6 +29,17 @@ export const ENS_TEXT_KEYS = {
   hederaAccountId: "agent.hederaAccountId",
 } as const;
 
+/** Keys without a safe default: an agent missing any of these cannot be bound. */
+export const REQUIRED_AGENT_KEYS = ["hederaTopicId"] as const;
+
+export interface EnsAgentRecordProbe {
+  ensName: string;
+  network: "sepolia" | "mainnet";
+  address: HexAddress | null;
+  records: Record<keyof typeof ENS_TEXT_KEYS, string | null>;
+  missingRequired: Array<keyof typeof ENS_TEXT_KEYS>;
+}
+
 export interface EnsAgentRegistry {
   resolveAgent(ensName: string): Promise<AgentIdentity>;
 }
@@ -107,7 +118,7 @@ export function parseAgentPolicyFromRecords(
 
   return {
     role: records.role?.trim() || "market-maker",
-    strategy: records.strategy?.trim() || "uniswap-v4-dynamic-spread",
+    strategy: records.strategy?.trim() || "uniswap-v3-guarded-spread",
     status: rawStatus,
     maxSlippageBps,
     maxTradeUsd,
@@ -127,7 +138,7 @@ export const DEFAULT_DEMO_IDENTITIES: Record<string, AgentIdentity> = {
     resolvedFrom: "offline-mock",
     policy: {
       role: "market-maker",
-      strategy: "uniswap-v4-dynamic-spread",
+      strategy: "uniswap-v3-guarded-spread",
       status: "active",
       maxSlippageBps: 50,
       maxTradeUsd: 2500,
@@ -144,7 +155,7 @@ export const DEFAULT_DEMO_IDENTITIES: Record<string, AgentIdentity> = {
     resolvedFrom: "offline-mock",
     policy: {
       role: "market-maker",
-      strategy: "uniswap-v4-dynamic-spread",
+      strategy: "uniswap-v3-guarded-spread",
       status: "active",
       maxSlippageBps: 50,
       maxTradeUsd: 1000,
@@ -222,80 +233,41 @@ export class ViemEnsAgentRegistry implements EnsAgentRegistry {
     });
   }
 
-  async resolveAgent(ensName: string): Promise<AgentIdentity> {
+  /**
+   * Raw live read: the resolved address plus every `agent.*` text record
+   * (null when unset). Does not validate, so a UI can show exactly which keys
+   * a name is missing before the fail-closed parser refuses to bind it.
+   */
+  async readAgentRecords(ensName: string): Promise<EnsAgentRecordProbe> {
     const normalized = normalize(ensName);
     const address = await this.client.getEnsAddress({ name: normalized });
-    if (!address) {
-      throw new Error(`ENS name did not resolve to an address: ${ensName}`);
-    }
-
-    const [
-      role,
-      strategy,
-      status,
-      maxSlippageBps,
-      maxTradeUsd,
-      maxTwapDeviationBps,
-      maxOracleAgeSec,
-      maxInventoryShareBps,
-      allowedPairs,
-      hederaTopicId,
-      hederaAccountId,
-    ] = await Promise.all([
-      this.client.getEnsText({ name: normalized, key: ENS_TEXT_KEYS.role }),
-      this.client.getEnsText({ name: normalized, key: ENS_TEXT_KEYS.strategy }),
-      this.client.getEnsText({ name: normalized, key: ENS_TEXT_KEYS.status }),
-      this.client.getEnsText({
-        name: normalized,
-        key: ENS_TEXT_KEYS.maxSlippageBps,
-      }),
-      this.client.getEnsText({
-        name: normalized,
-        key: ENS_TEXT_KEYS.maxTradeUsd,
-      }),
-      this.client.getEnsText({
-        name: normalized,
-        key: ENS_TEXT_KEYS.maxTwapDeviationBps,
-      }),
-      this.client.getEnsText({
-        name: normalized,
-        key: ENS_TEXT_KEYS.maxOracleAgeSec,
-      }),
-      this.client.getEnsText({
-        name: normalized,
-        key: ENS_TEXT_KEYS.maxInventoryShareBps,
-      }),
-      this.client.getEnsText({
-        name: normalized,
-        key: ENS_TEXT_KEYS.allowedPairs,
-      }),
-      this.client.getEnsText({
-        name: normalized,
-        key: ENS_TEXT_KEYS.hederaTopicId,
-      }),
-      this.client.getEnsText({
-        name: normalized,
-        key: ENS_TEXT_KEYS.hederaAccountId,
-      }),
-    ]);
-
-    const policy = parseAgentPolicyFromRecords({
-      role,
-      strategy,
-      status,
-      maxSlippageBps,
-      maxTradeUsd,
-      maxTwapDeviationBps,
-      maxOracleAgeSec,
-      maxInventoryShareBps,
-      allowedPairs,
-      hederaTopicId,
-      hederaAccountId,
-    });
-
+    const keys = Object.keys(ENS_TEXT_KEYS) as Array<keyof typeof ENS_TEXT_KEYS>;
+    const values = await Promise.all(
+      keys.map((key) =>
+        this.client.getEnsText({ name: normalized, key: ENS_TEXT_KEYS[key] })
+      )
+    );
+    const records = Object.fromEntries(
+      keys.map((key, i) => [key, values[i] ?? null])
+    ) as EnsAgentRecordProbe["records"];
     return {
       ensName: normalized,
-      address,
+      network: this.network,
+      address: address ?? null,
+      records,
+      missingRequired: REQUIRED_AGENT_KEYS.filter((key) => !records[key]),
+    };
+  }
+
+  async resolveAgent(ensName: string): Promise<AgentIdentity> {
+    const probe = await this.readAgentRecords(ensName);
+    if (!probe.address) {
+      throw new Error(`ENS name did not resolve to an address: ${ensName}`);
+    }
+    const policy = parseAgentPolicyFromRecords(probe.records);
+    return {
+      ensName: probe.ensName,
+      address: probe.address,
       resolvedFrom: this.network === "mainnet" ? "mainnet-rpc" : "sepolia-rpc",
       policy,
     };

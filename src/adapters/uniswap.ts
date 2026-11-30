@@ -9,6 +9,12 @@ import type {
   TradeIntent,
 } from "../types.js";
 
+/**
+ * Sepolia Uniswap deployments. The execution path uses v3 only (QuoterV2 for
+ * quotes, SwapRouter02 `exactInputSingle` for swaps). `v4PoolManager` and
+ * `universalRouter` are kept as reference addresses for the v4 hook roadmap and
+ * are not called anywhere in this codebase.
+ */
 export const SEPOLIA_UNISWAP_ADDRESSES = {
   v4PoolManager: "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543" as HexAddress,
   universalRouter: "0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD" as HexAddress,
@@ -77,7 +83,7 @@ export function computeSlippageBps(
 }
 
 /**
- * Converts a Uniswap v3/v4 sqrtPriceX96 value into human-readable token1/token0 price.
+ * Converts a Uniswap v3 sqrtPriceX96 value into human-readable token1/token0 price.
  */
 export function sqrtPriceX96ToPrice(
   sqrtPriceX96: bigint,
@@ -330,7 +336,7 @@ export class ReadOnlyUniswapPoolReader {
 }
 
 /**
- * Deterministic offline Uniswap v3/v4 simulator for CI and interactive Web Console.
+ * Deterministic offline Uniswap v3 simulator (constant-product approximation) for CI and interactive Web Console.
  */
 export class SimulatedUniswapExecutor implements UniswapExecutor {
   private txCounter = 1;
@@ -369,7 +375,7 @@ export class SimulatedUniswapExecutor implements UniswapExecutor {
       quotedSlippageBps,
       priceImpactBps,
       feeTier,
-      routerAddress: SEPOLIA_UNISWAP_ADDRESSES.universalRouter,
+      routerAddress: SEPOLIA_UNISWAP_ADDRESSES.swapRouter02,
     };
   }
 
@@ -398,7 +404,7 @@ export class SimulatedUniswapExecutor implements UniswapExecutor {
         quote.expectedAmountOut,
         realizedOut
       ),
-      routerAddress: SEPOLIA_UNISWAP_ADDRESSES.universalRouter,
+      routerAddress: SEPOLIA_UNISWAP_ADDRESSES.swapRouter02,
     };
   }
 }

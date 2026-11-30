@@ -1,6 +1,10 @@
 import type { EnsAgentRegistry } from "../adapters/ens.js";
 import type { HederaAuditLog } from "../adapters/hederaMirror.js";
 import {
+  computePolicySnapshotHash,
+  extractTxHash,
+} from "../adapters/auditIntegrity.js";
+import {
   checkOracleFreshness,
   checkTwapCircuitBreaker,
   computeMinAmountOut,
@@ -8,6 +12,8 @@ import {
 } from "../adapters/uniswap.js";
 import type {
   AgentIdentity,
+  AuditEvent,
+  AuditRecord,
   ExecutionResult,
   InventorySnapshot,
   TradeIntent,
@@ -213,6 +219,15 @@ export function evaluateTradePolicy(
   };
 }
 
+export interface AgentMarketEngineOptions {
+  /**
+   * Publish a TRADE_INTENT commitment to HCS before any quote or swap, and link
+   * every outcome to it via `intentCommitment`. Pair with `SequencedAuditLog` so
+   * `verifyAuditTrail` can prove no outcome was withheld. Default false.
+   */
+  commitIntents?: boolean;
+}
+
 /**
  * Coordinates ENS identity/policy resolution, Uniswap execution, and Hedera HCS auditing.
  */
@@ -220,30 +235,53 @@ export class AgentMarketEngine {
   constructor(
     private readonly ensRegistry: EnsAgentRegistry,
     private readonly uniswap: UniswapExecutor,
-    private readonly hederaLog: HederaAuditLog
+    private readonly hederaLog: HederaAuditLog,
+    private readonly options: AgentMarketEngineOptions = {}
   ) {}
 
   async executeIntent(intent: TradeIntent): Promise<ExecutionResult> {
     const identity = await this.ensRegistry.resolveAgent(intent.ensName);
+    const topicId = identity.policy.hederaTopicId;
+    const pair = intent.pair.toUpperCase();
+
+    let intentRecord: AuditRecord | undefined;
+    if (this.options.commitIntents) {
+      // Committed before policy evaluation, quoting, or signing: once this is on
+      // HCS, the agent can no longer quietly drop the outcome.
+      intentRecord = await this.hederaLog.publishEvent(topicId, {
+        type: "TRADE_INTENT",
+        ensName: identity.ensName,
+        pair,
+        timestamp: new Date().toISOString(),
+        amountIn: intent.amountIn.toString(),
+        policySnapshotHash: await computePolicySnapshotHash(identity.policy),
+      });
+    }
+    const publishOutcome = (
+      event: Omit<AuditEvent, "ensName" | "pair" | "timestamp">
+    ) =>
+      this.hederaLog.publishEvent(topicId, {
+        amountIn: intent.amountIn.toString(),
+        ...event,
+        ensName: identity.ensName,
+        pair,
+        timestamp: new Date().toISOString(),
+        ...(intentRecord ? { intentCommitment: intentRecord.commitmentHash } : {}),
+      });
+
     const evaluation = evaluateTradePolicy(identity, intent);
 
     if (!evaluation.allowed) {
-      const auditRecord = await this.hederaLog.publishEvent(
-        identity.policy.hederaTopicId,
-        {
-          type: "RISK_VETOED",
-          ensName: identity.ensName,
-          pair: intent.pair.toUpperCase(),
-          timestamp: new Date().toISOString(),
-          amountIn: intent.amountIn.toString(),
-          reason: evaluation.reason,
-        }
-      );
+      const auditRecord = await publishOutcome({
+        type: "RISK_VETOED",
+        reason: evaluation.reason,
+      });
 
       return {
         status: "vetoed",
         identity,
         auditRecord,
+        intentRecord,
         vetoReason: evaluation.reason,
       };
     }
@@ -260,24 +298,18 @@ export class AgentMarketEngine {
       const reason = badQuote
         ? `Invalid Uniswap quote: slippage ${quote.quotedSlippageBps} bps, expectedAmountOut ${quote.expectedAmountOut}`
         : `Quoted slippage ${quote.quotedSlippageBps} bps exceeds ENS limit ${evaluation.effectiveMaxSlippageBps} bps`;
-      const auditRecord = await this.hederaLog.publishEvent(
-        identity.policy.hederaTopicId,
-        {
-          type: "RISK_VETOED",
-          ensName: identity.ensName,
-          pair: intent.pair.toUpperCase(),
-          timestamp: new Date().toISOString(),
-          amountIn: intent.amountIn.toString(),
-          slippageBps: quote.quotedSlippageBps,
-          reason,
-        }
-      );
+      const auditRecord = await publishOutcome({
+        type: "RISK_VETOED",
+        slippageBps: quote.quotedSlippageBps,
+        reason,
+      });
 
       return {
         status: "vetoed",
         identity,
         quote,
         auditRecord,
+        intentRecord,
         vetoReason: reason,
       };
     }
@@ -290,41 +322,34 @@ export class AgentMarketEngine {
     try {
       receipt = await this.uniswap.executeSwap(intent, minAmountOut);
     } catch (error) {
-      const reason = `Swap execution failed: ${(error as Error).message}`;
-      const auditRecord = await this.hederaLog.publishEvent(
-        identity.policy.hederaTopicId,
-        {
-          type: "RISK_VETOED",
-          ensName: identity.ensName,
-          pair: intent.pair.toUpperCase(),
-          timestamp: new Date().toISOString(),
-          amountIn: intent.amountIn.toString(),
-          slippageBps: quote.quotedSlippageBps,
-          reason,
-        }
-      );
+      const message = (error as Error).message;
+      const reason = `Swap execution failed: ${message}`;
+      const revertTx = extractTxHash(message);
+      // A reverted swap still exists on chain; record its hash so wallet
+      // history reconciles against the HCS trail.
+      const auditRecord = await publishOutcome({
+        type: "RISK_VETOED",
+        slippageBps: quote.quotedSlippageBps,
+        ...(revertTx ? { sepoliaTxHash: revertTx } : {}),
+        reason,
+      });
       return {
         status: "vetoed",
         identity,
         quote,
         auditRecord,
+        intentRecord,
         vetoReason: reason,
       };
     }
 
-    const auditRecord = await this.hederaLog.publishEvent(
-      identity.policy.hederaTopicId,
-      {
-        type: "SWAP_EXECUTED",
-        ensName: identity.ensName,
-        pair: intent.pair.toUpperCase(),
-        timestamp: new Date().toISOString(),
-        sepoliaTxHash: receipt.txHash,
-        amountIn: receipt.amountIn.toString(),
-        amountOut: receipt.amountOut.toString(),
-        slippageBps: receipt.effectiveSlippageBps,
-      }
-    );
+    const auditRecord = await publishOutcome({
+      type: "SWAP_EXECUTED",
+      sepoliaTxHash: receipt.txHash,
+      amountIn: receipt.amountIn.toString(),
+      amountOut: receipt.amountOut.toString(),
+      slippageBps: receipt.effectiveSlippageBps,
+    });
 
     return {
       status: "executed",
@@ -332,6 +357,7 @@ export class AgentMarketEngine {
       quote,
       receipt,
       auditRecord,
+      intentRecord,
     };
   }
 }
